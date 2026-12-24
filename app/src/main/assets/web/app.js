@@ -9,6 +9,9 @@ let status = { problems: {}, homeassistant: {}, controllable: [] };
 let entities = [];
 let current;
 
+/** What the board sends in place of a stored password. */
+const MASK = '••••••••';
+
 const dirty = () => JSON.stringify(config) !== JSON.stringify(saved);
 const showSave = () => { $('#savebar').hidden = !dirty(); };
 const changed = () => showSave();
@@ -52,7 +55,7 @@ const LISTS = {
     one: 'camera', test: 'Test picture', job: 'watch',
     fresh: () => ({ name: '', type: 'reolink', host: '', https: false, channel: 1, username: 'admin', password: '', url: '', rtsp: '', entity: '', insecure: false, refresh: 10,
       alert: { enabled: false, poll: false, types: ['person', 'vehicle', 'animal', 'package', 'doorbell'], entities: [], seconds: 20, sound: true } }),
-    about: (c) => ({ reolink: `Reolink ${c.host}`, rtsp: 'RTSP stream', snapshot: 'Picture address', homeassistant: c.entity })[c.type],
+    about: (c) => ({ reolink: `Reolink ${c.host}${c.channel > 1 ? `, channel ${c.channel}` : ''}`, rtsp: 'RTSP stream', snapshot: 'Picture address', homeassistant: c.entity })[c.type],
     fields: (c) => [
       { key: 'name', label: 'Name', placeholder: 'Front door' },
       { key: 'type', label: 'Kind', type: 'select', redraw: true, options: [['reolink', 'Reolink camera or NVR'], ['rtsp', 'RTSP video stream'], ['snapshot', 'Picture address'], ['homeassistant', 'Home Assistant camera']] },
@@ -249,7 +252,7 @@ const PAGES = {
   calendars: ['Calendars', (page) => page.append(el('h1', {}, 'Calendars'), el('p', {}, 'Add the ICS link of any calendar. The board only reads calendars and never changes them.'), listOf('calendars'),
     el('h2', {}, 'Week'), group(config, [{ key: 'weekStart', label: 'Weeks start on', type: 'select', options: [[1, 'Monday'], [7, 'Sunday'], [6, 'Saturday']] }]),
     el('h2', {}, 'Countdowns'), listOf('countdowns'))],
-  cameras: ['Cameras', (page) => page.append(el('h1', {}, 'Cameras'), el('p', {}, 'The board talks straight to your cameras on your own network. Nothing goes through the cloud.'), listOf('cameras'))],
+  cameras: ['Cameras', (page) => page.append(el('h1', {}, 'Cameras'), el('p', {}, 'The board talks straight to your cameras on your own network. Nothing goes through the cloud.'), el('h2', {}, 'Add from a Reolink NVR or camera'), reolink(), el('h2', {}, 'Your cameras'), listOf('cameras'))],
   homeassistant: ['Home Assistant', (page) => {
     const ha = config.homeassistant;
     const link = status.homeassistant;
@@ -326,6 +329,59 @@ const PAGES = {
       el('button', { onclick: async () => { await api('POST', '/api/sign-out-all'); location.reload(); } }, 'Sign out every browser'));
   }],
 };
+
+/** Opens a page again with a message on it. */
+function openWith(page, message) {
+  show(page);
+  say(document.querySelector('#page .result'), message, true);
+}
+
+/** Finds Reolink devices, then lists the cameras of the chosen one. */
+function reolink() {
+  const known = config.cameras.find((c) => c.type === 'reolink' && c.host);
+  const login = { host: known?.host ?? '', username: known?.username ?? 'admin', password: '' };
+  const result = el('p', { class: 'result', role: 'status' });
+  const form = el('div');
+  const list = el('div');
+  const drawForm = () => form.replaceChildren(group(login, [
+    { key: 'host', label: 'Address', placeholder: '192.168.1.50', help: 'Of the NVR or the camera.' },
+    { key: 'username', label: 'User name' },
+    { key: 'password', label: 'Password', type: 'password', help: 'The device’s own login, not your Reolink cloud account. Leave empty if one of its cameras is already saved here.' }]));
+  const busy = (message, work) => async (e) => {
+    const button = e.target;
+    button.disabled = true;
+    list.replaceChildren();
+    say(result, message, true);
+    try { await work(); } catch (err) { say(result, err.message, false); }
+    button.disabled = false;
+  };
+  const find = busy('Looking around your network. This takes a few seconds…', async () => {
+    const hosts = await api('POST', '/api/reolink/find', {});
+    if (!hosts.length) return say(result, 'No Reolink device answered. If yours is on another network, type its address.', false);
+    login.host = hosts[0];
+    drawForm();
+    say(result, hosts.length === 1 ? `Found one at ${hosts[0]}. Type its password, then list its cameras.` : `Found ${hosts.length}. Choose one, type its password, then list its cameras.`, true);
+    if (hosts.length > 1) list.replaceChildren(el('div', { class: 'row' }, hosts.map((h) => el('button', { onclick: () => { login.host = h; drawForm(); form.querySelector('input[type=password]').focus(); } }, h))));
+  });
+  const listCameras = busy('Signing in…', async () => {
+    const device = await api('POST', '/api/reolink/cameras', login);
+    const have = (c) => config.cameras.some((x) => x.type === 'reolink' && x.host === device.host && x.channel === c.channel);
+    const fresh = device.cameras.filter((c) => !have(c));
+    if (!fresh.length) return say(result, device.cameras.length ? `Every camera of ${device.name} is already in your list` : `${device.name} has no cameras`, true);
+    const box = { channels: fresh.filter((c) => c.online).map((c) => c.channel) };
+    say(result, `Connected to ${device.name}`, true);
+    list.replaceChildren(
+      field(box, 'channels', { label: 'Cameras to add', type: 'checks', options: fresh.map((c) => [c.channel, `${c.name}${c.online ? '' : ' (offline)'}`]) }, () => {}),
+      el('br'), el('button', { onclick: () => {
+        const chosen = fresh.filter((c) => box.channels.includes(c.channel));
+        config.cameras.push(...chosen.map((c) => ({ ...LISTS.cameras.fresh(), id: newId(), name: c.name, host: device.host, channel: c.channel, username: login.username.trim(), password: login.password || MASK })));
+        changed();
+        openWith('cameras', `Added ${chosen.length}. Press Save to keep them, then choose them in a camera tile.`);
+      } }, 'Add the ticked cameras'));
+  });
+  drawForm();
+  return el('div', {}, form, el('div', { class: 'row' }, el('button', { onclick: find }, 'Search my network'), el('button', { onclick: listCameras }, 'List its cameras')), result, list);
+}
 
 /** Connects to Immich and lets the person tick albums. */
 function immich() {

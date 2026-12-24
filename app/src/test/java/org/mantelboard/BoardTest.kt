@@ -25,7 +25,9 @@ import org.mantelboard.engine.Store
 import org.mantelboard.model.AlertConfig
 import org.mantelboard.model.AppJson
 import org.mantelboard.model.CalendarConfig
+import org.mantelboard.data.Discovery
 import org.mantelboard.data.Immich
+import org.mantelboard.model.masked
 import org.mantelboard.model.AlbumConfig
 import org.mantelboard.model.ImmichConfig
 import org.mantelboard.model.CameraConfig
@@ -217,6 +219,38 @@ class BoardTest {
         fun problem(key: String) = runCatching { runBlocking { Immich.albums(ImmichConfig(home.base, key)) } }.exceptionOrNull()?.message.orEmpty()
         assertTrue("did not accept" in problem("wrong"))
         assertTrue("album.read" in problem("small-key"))
+    }
+
+    @Test fun `an nvr lists its cameras`() {
+        fun names() = runBlocking { engine.cameras.list(reolink) }.cameras.map { Triple(it.channel, it.name, it.online) }
+        assertEquals(listOf(Triple(1, "Driveway", true), Triple(3, "Shed", false), Triple(4, "Back door", true)), names())
+        home.nvr = false
+        assertEquals("a single camera", listOf(Triple(1, "Home NVR", true)), names())
+
+        // Once one camera is saved, the others can use its password without the page ever seeing it.
+        signIn()
+        engine.update(engine.config.copy(cameras = listOf(reolink)))
+        assertEquals(200, call("POST", "/api/reolink/cameras", """{"host":"${home.host}","username":"admin","password":""}""").first)
+        val sent = AppJson.encodeToString(engine.config.copy(cameras = listOf(reolink, reolink.copy(id = "cam2", channel = 4))).masked())
+        call("PUT", "/api/config", sent)
+        assertEquals(listOf("cam-pass", "cam-pass"), engine.config.cameras.map { it.password })
+        call("PUT", "/api/config", AppJson.encodeToString(engine.config.copy(cameras = listOf(reolink.copy(id = "x", host = "10.0.0.9"))).masked()))
+        assertEquals("another address never gets the password", "", engine.config.cameras.single().password)
+    }
+
+    @Test fun `reolink devices are found by their answer`() {
+        assertEquals(listOf("192.168.1.1", "192.168.1.2"), Discovery.hosts(byteArrayOf(192.toByte(), 168.toByte(), 1, 77), 24).take(2))
+        assertEquals(253, Discovery.hosts(byteArrayOf(10, 0, 5, 77), 8).size)
+        assertEquals(1021, Discovery.hosts(byteArrayOf(10, 0, 5, 77), 22).size)
+        java.net.ServerSocket(0).use { device ->
+            Thread {
+                runCatching {
+                    while (true) device.accept().use { it.getInputStream().read(ByteArray(20)); it.getOutputStream().write(byteArrayOf(0xF0.toByte(), 0xDE.toByte(), 0xBC.toByte(), 0x0A, 1, 0, 0, 0)) }
+                }
+            }.start()
+            assertEquals(listOf("127.0.0.1"), runBlocking { Discovery.scan(listOf("127.0.0.1"), device.localPort) })
+        }
+        assertEquals("a web server is not a camera", emptyList<String>(), runBlocking { Discovery.scan(listOf("127.0.0.1"), web.listeningPort) })
     }
 
     @Test fun `webhooks open cameras and show messages`() {

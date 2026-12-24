@@ -26,7 +26,7 @@ To see the address and a new code later, press OK on the remote or tap the board
 | Clock | Normal or flip clock, and extra time zones |
 | Month calendar, Coming up | Any ICS link or uploaded `.ics` file, or a Home Assistant calendar. Read only |
 | Weather | Open-Meteo, or a Home Assistant weather entity to stay fully local |
-| Camera | Reolink, RTSP, any still-picture address, or Home Assistant. The whole picture is shown unless you choose to fill the tile |
+| Camera | Reolink, found on your network by itself with every camera of an NVR, RTSP, any still-picture address, or Home Assistant. The whole picture is shown unless you choose to fill the tile |
 | Home Assistant | Live states. Lights, switches, fans, scenes and scripts can be switched from the board if you allow it for each one |
 | Devices | Whether a printer, router or server is up |
 | Number, Graph, Gauge | Typed in, or from Home Assistant, REST, GraphQL or InfluxDB |

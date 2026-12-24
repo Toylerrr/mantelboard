@@ -54,6 +54,31 @@ class Cameras(private val ha: HomeAssistant) {
         else -> rtspUrl(c)
     }
 
+    /** One camera, or each camera of an NVR or hub. */
+    class Found(val channel: Int, val name: String, val online: Boolean)
+    class Device(val name: String, val cameras: List<Found>)
+
+    /** Lists the cameras at an address. A single camera gives a list of one. */
+    suspend fun list(c: CameraConfig): Device = reolink(c) { base, token ->
+        val info = call(base, "GetDevInfo", token) {}["DevInfo"] as? JsonObject ?: JsonObject(emptyMap())
+        val name = info.text("name").ifBlank { info.text("model") }.ifBlank { "Reolink" }
+        val channels = info.int("channelNum", 1)
+        // Single cameras do not know this command.
+        val status = try {
+            (call(base, "GetChannelstatus", token) {}["status"] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty()
+        } catch (_: Trouble) {
+            emptyList()
+        }
+        // An NVR lists its empty sockets too: offline and without a name.
+        val used = status.filter { it.int("online", 0) == 1 || it.text("name").isNotBlank() }
+        Device(name, when {
+            used.isNotEmpty() -> used.map { s -> s.int("channel", 0).let { Found(it + 1, s.text("name").ifBlank { "Camera ${it + 1}" }, s.int("online", 0) == 1) } }
+            status.isNotEmpty() -> emptyList()
+            channels > 1 -> (1..channels).map { Found(it, "$name $it", true) }
+            else -> listOf(Found(1, name, true))
+        })
+    }
+
     /** Says what is wrong when nothing answers at the camera's video port, and null when something does. */
     suspend fun videoProblem(c: CameraConfig): String? {
         val address = rtspUrl(c)?.let { runCatching { URI(it) }.getOrNull() } ?: return null

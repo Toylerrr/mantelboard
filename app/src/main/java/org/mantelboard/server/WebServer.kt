@@ -22,6 +22,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.mantelboard.BuildConfig
 import org.mantelboard.data.Cameras
+import org.mantelboard.data.Discovery
 import org.mantelboard.data.Immich
 import org.mantelboard.data.Devices
 import org.mantelboard.data.HomeAssistant
@@ -34,6 +35,8 @@ import org.mantelboard.data.explain
 import org.mantelboard.engine.Engine
 import org.mantelboard.model.AppJson
 import org.mantelboard.model.CameraType
+import org.mantelboard.model.sameLogin
+import org.mantelboard.model.CameraConfig
 import org.mantelboard.model.Config
 import org.mantelboard.model.Sighting
 import org.mantelboard.model.masked
@@ -121,6 +124,27 @@ class WebServer(
             "GET /api/places" -> json(AppJson.encodeToJsonElement(runBlocking { openMeteo.find(s.query("q").orEmpty().take(100)) }))
             "GET /api/screen.jpg" -> picture(screenshot() ?: throw Refusal(Status.NOT_FOUND, "The board is not on screen right now"), "image/jpeg")
             "POST /api/test" -> test(s)
+            "POST /api/reolink/find" -> {
+                readJson(s) // Unread bytes would be taken for the start of the next request.
+                json(buildJsonArray { runBlocking { Discovery.find() }.forEach { add(it) } })
+            }
+            "POST /api/reolink/cameras" -> {
+                val asked = readJson(s).let {
+                    CameraConfig("", host = it.text("host").trim().trimEnd('/').substringAfter("://"), username = it.text("username").trim(), password = it.text("password"))
+                }
+                // For an NVR that is already set up, the password need not be typed again.
+                val login = if (asked.password.isEmpty()) asked.copy(password = engine.config.cameras.find { it.sameLogin(asked) }?.password.orEmpty()) else asked
+                val device = try {
+                    runBlocking { engine.cameras.list(login) }
+                } catch (e: Exception) {
+                    throw Trouble(explain(e))
+                }
+                json(buildJsonObject {
+                    put("host", asked.host)
+                    put("name", device.name)
+                    putJsonArray("cameras") { device.cameras.forEach { addJsonObject { put("channel", it.channel); put("name", it.name); put("online", it.online) } } }
+                })
+            }
             "POST /api/immich/albums" -> {
                 val c = store.clean(decode<Config>(readJson(s)).unmasked(engine.config)).immich
                 val albums = try {

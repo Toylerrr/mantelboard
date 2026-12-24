@@ -292,13 +292,16 @@ fun Config.masked(): Config {
     )
 }
 
+/** Cameras of one NVR share its sign-in. */
+fun CameraConfig.sameLogin(other: CameraConfig) = host.isNotEmpty() && host == other.host && username == other.username && password.isNotEmpty()
+
 /** Puts the stored secrets back wherever the settings page sent the mask. */
 fun Config.unmasked(stored: Config): Config {
     fun pick(sent: String, old: String?) = if (sent == MASK) old.orEmpty() else sent
     return copy(
         homeassistant = homeassistant.copy(token = pick(homeassistant.token, stored.homeassistant.token)),
         immich = immich.copy(key = pick(immich.key, stored.immich.key)),
-        cameras = cameras.map { c -> c.copy(password = pick(c.password, stored.cameras.find { it.id == c.id }?.password)) },
+        cameras = cameras.map { c -> c.copy(password = pick(c.password, (stored.cameras.find { it.id == c.id } ?: stored.cameras.find { it.sameLogin(c) })?.password)) },
         metrics = metrics.map { m -> m.copy(token = pick(m.token, stored.metrics.find { it.id == m.id }?.token)) },
     )
 }
