@@ -57,17 +57,17 @@ const LISTS = {
       { key: 'name', label: 'Name', placeholder: 'Front door' },
       { key: 'type', label: 'Kind', type: 'select', redraw: true, options: [['reolink', 'Reolink camera or NVR'], ['rtsp', 'RTSP video stream'], ['snapshot', 'Picture address'], ['homeassistant', 'Home Assistant camera']] },
       ...(c.type === 'reolink' ? [
-        { key: 'host', label: 'IP address', placeholder: '192.168.1.40', help: 'Turn on HTTP and RTSP in the camera under Network, Advanced, Server Settings.' },
+        { key: 'host', label: 'IP address', placeholder: '192.168.1.40', help: 'In the Reolink app, turn on HTTP or HTTPS, and RTSP, in the camera’s Server Settings under Advanced Network Settings. Most battery cameras need a Home Hub or NVR.' },
         { key: 'channel', label: 'Channel', type: 'number', min: 1, empty: 1, help: '1 for a single camera. For an NVR, the camera’s number.' },
       ] : []),
       ...(c.type === 'snapshot' ? [{ key: 'url', label: 'Picture address', wide: true, placeholder: 'http://192.168.1.41/snapshot.jpg' }] : []),
       ...(c.type === 'homeassistant' ? [{ key: 'entity', label: 'Camera entity', list: 'entities', placeholder: 'camera.driveway' }] : [
-        { key: 'username', label: 'User name' }, { key: 'password', label: 'Password', type: 'password' },
+        { key: 'username', label: 'User name', ...(c.type === 'reolink' && { help: 'The camera’s own login, often “admin”. Not your Reolink cloud account.' }) }, { key: 'password', label: 'Password', type: 'password' },
       ]),
       ...(['rtsp', 'snapshot'].includes(c.type) ? [{ key: 'rtsp', label: c.type === 'rtsp' ? 'Stream address' : 'Stream address for live video (optional)', wide: true, placeholder: 'rtsp://192.168.1.41:554/stream2', help: 'Use the smaller “sub” stream if there is one. Leave the password out: it is added for you.' }] : []),
       ...(c.type === 'reolink' ? [{ key: 'rtsp', label: 'Other stream address (optional)', wide: true, placeholder: 'Found by itself', help: 'Only needed if live video does not start.' }] : []),
       ...(c.type !== 'rtsp' ? [{ key: 'refresh', label: 'New picture every (seconds)', type: 'number', min: 1, empty: 10 }] : []),
-      ...(c.type === 'reolink' ? [{ key: 'https', label: 'Use https', type: 'checkbox' }] : []),
+      ...(c.type === 'reolink' ? [{ key: 'https', label: 'Try https first', type: 'checkbox', help: 'Both http and https are tried either way.' }] : []),
       ...(c.type === 'snapshot' ? [{ key: 'insecure', label: 'Accept self-signed certificate', type: 'checkbox' }] : []),
     ],
     extra: (c, redraw) => {

@@ -16,14 +16,22 @@ import org.mantelboard.model.CameraType
 import org.mantelboard.model.Sighting
 import org.mantelboard.model.int
 import org.mantelboard.model.text
+import java.io.IOException
+import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
+/** The camera itself said no, as opposed to something else going wrong. */
+private class Refused(message: String) : Trouble(message)
+
 class Cameras(private val ha: HomeAssistant) {
-    private class Session(val token: String, val expires: Long)
+    private class Session(val base: String, val token: String, val expires: Long)
 
     private val sessions = ConcurrentHashMap<String, Session>()
-    private val signIn = Mutex()
+    private val signIn = ConcurrentHashMap<String, Mutex>()
+
+    /** Whether each camera last answered on http or https. */
+    private val schemes = ConcurrentHashMap<String, String>()
 
     /** A still picture as JPEG, PNG or WebP bytes. */
     suspend fun picture(c: CameraConfig): ByteArray {
@@ -46,6 +54,15 @@ class Cameras(private val ha: HomeAssistant) {
         else -> rtspUrl(c)
     }
 
+    /** Says what is wrong when nothing answers at the camera's video port, and null when something does. */
+    suspend fun videoProblem(c: CameraConfig): String? {
+        val address = rtspUrl(c)?.let { runCatching { URI(it) }.getOrNull() } ?: return null
+        val host = address.host ?: return null
+        val port = if (address.port > 0) address.port else RTSP_PORT
+        if (Devices.look(host, listOf(port))[port] == Devices.Port.OPEN) return null
+        return "live video does not answer at $host port $port. Turn on RTSP in the camera's settings"
+    }
+
     /**
      * What a Reolink camera is seeing right now. GetAiState answers with plain
      * numbers on old firmware and with `alarm_state` objects on newer firmware.
@@ -66,34 +83,76 @@ class Cameras(private val ha: HomeAssistant) {
 
     private suspend fun call(base: String, name: String, token: String, param: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject {
         val body = buildJsonArray { addJsonObject { put("cmd", name); put("action", 0); putJsonObject("param", param) } }.toString()
-        val answer = (Http.fetch("$base?cmd=$name&token=$token", body = body, insecure = true).json as? JsonArray)?.firstOrNull() as? JsonObject
+        val answer = (Http.fetch("$base?cmd=$name&token=$token", body = body, insecure = true, redirects = false).json as? JsonArray)?.firstOrNull() as? JsonObject
         if (answer == null || answer.int("code", -1) != 0) {
-            throw Trouble((answer?.get("error") as? JsonObject)?.text("detail")?.ifEmpty { null }?.let { "The camera answered: $it" } ?: "The camera refused the request")
+            throw Refused((answer?.get("error") as? JsonObject)?.text("detail")?.ifEmpty { null }?.let { "The camera answered: $it" } ?: "The camera refused the request")
         }
         return answer["value"] as? JsonObject ?: JsonObject(emptyMap())
     }
 
     private suspend fun <T> reolink(c: CameraConfig, use: suspend (String, String) -> T): T {
         if (c.host.isEmpty()) throw Trouble("Enter the camera's address")
-        val base = "${if (c.https) "https" else "http"}://${c.host}/cgi-bin/api.cgi"
-        val key = "$base|${c.username}|${c.password}"
-        // Cameras allow only a few sign-ins at once, so all requests share one.
-        val session = signIn.withLock {
-            sessions[key]?.takeIf { it.expires > System.currentTimeMillis() } ?: run {
-                val token = call(base, "Login", "null") { putJsonObject("User") { put("userName", c.username); put("password", c.password) } }["Token"] as? JsonObject
-                    ?: throw Trouble("The camera refused the sign-in")
-                Session(token.text("name"), System.currentTimeMillis() + maxOf(60, token.int("leaseTime", 3600) - 120) * 1000L).also { sessions[key] = it }
-            }
+        val key = "${c.host}|${c.https}|${c.username}|${c.password}"
+        // Cameras allow only a few sign-ins at once, so all requests to one share a session.
+        val session = signIn.getOrPut(key) { Mutex() }.withLock {
+            sessions[key]?.takeIf { it.expires > System.currentTimeMillis() } ?: signIn(c).also { sessions[key] = it }
         }
         try {
-            return use(base, session.token)
+            return use(session.base, session.token)
         } catch (e: Trouble) {
+            sessions.remove(key, session)
+            throw e
+        } catch (e: IOException) {
             sessions.remove(key, session)
             throw e
         }
     }
 
+    /** Many cameras have only http or only https turned on, so the other one is tried too. */
+    private suspend fun signIn(c: CameraConfig): Session {
+        val chosen = if (c.https) "https" else "http"
+        val first = schemes[c.host] ?: chosen
+        var answered: Trouble? = null
+        for (scheme in listOf(first, if (first == "http") "https" else "http")) {
+            val base = "$scheme://${c.host}/cgi-bin/api.cgi"
+            try {
+                val token = call(base, "Login", "null") { putJsonObject("User") { put("userName", c.username); put("password", c.password) } }["Token"] as? JsonObject
+                    ?: throw Refused("The camera refused the sign-in")
+                schemes[c.host] = scheme
+                return Session(base, token.text("name"), System.currentTimeMillis() + maxOf(60, token.int("leaseTime", 3600) - 120) * 1000L)
+            } catch (e: Refused) {
+                throw e // It is the camera, and a second wrong password could lock the account.
+            } catch (e: Trouble) {
+                answered = e // Something else, such as a page that sends browsers on to https.
+            } catch (_: IOException) {
+            }
+        }
+        schemes.remove(c.host)
+        throw Trouble(whyNot(c.host, answered))
+    }
+
+    /** Looks at the ports a Reolink camera uses, to say what to change. */
+    private suspend fun whyNot(address: String, answered: Trouble?): String {
+        if (answered != null) return "Something answered at $address, but not like a Reolink camera (${answered.message}). Check the address"
+        val host = address.replace(Regex(":\\d+$"), "")
+        val ports = Devices.look(host, listOf(80, 443, RTSP_PORT, REOLINK_PORT))
+        fun open(port: Int) = ports[port] == Devices.Port.OPEN
+        return when {
+            host != address && (open(80) || open(443)) -> "Nothing works on that port, but the camera's web access is at $host. Remove the port number"
+            open(80) || open(443) -> "$host accepts connections, but its web access does not answer. Restart the camera and try again"
+            open(RTSP_PORT) || open(REOLINK_PORT) ->
+                "The camera is there, but its web access is off. In the Reolink app, open the camera's Server Settings (under Advanced Network Settings) and turn on HTTP or HTTPS, and RTSP"
+            ports.values.any { it == Devices.Port.CLOSED } ->
+                "Something is at $host, but it does not answer like a Reolink camera. Check the address. If it is right, turn on HTTP or HTTPS in the camera's Server Settings. Battery cameras need a Home Hub or NVR"
+            else -> "Nothing answered at $host. Check the address, that the camera is on, and that this device is on the same network"
+        }
+    }
+
     companion object {
+        private const val RTSP_PORT = 554
+        /** The port that Reolink's own apps use. It is always on. */
+        private const val REOLINK_PORT = 9000
+
         private val AI_NAMES = mapOf(
             "people" to Sighting.PERSON, "vehicle" to Sighting.VEHICLE, "dog_cat" to Sighting.ANIMAL,
             "package" to Sighting.PACKAGE, "visitor" to Sighting.DOORBELL,

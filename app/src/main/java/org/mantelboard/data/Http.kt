@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionSpec
 import okhttp3.Credentials
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -20,6 +21,7 @@ import org.mantelboard.model.AppJson
 import org.mantelboard.model.randomHex
 import java.io.IOException
 import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.MessageDigest
@@ -33,7 +35,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** A problem worth showing to the person, in words they can act on. */
-class Trouble(message: String, val status: Int = 0) : Exception(message)
+open class Trouble(message: String, val status: Int = 0) : Exception(message)
 
 fun explain(e: Throwable): String = when (e) {
     is Trouble -> e.message!!
@@ -42,7 +44,8 @@ fun explain(e: Throwable): String = when (e) {
     is SocketTimeoutException -> "Timed out"
     is SSLException -> "The certificate was not trusted. Turn on “Accept self-signed certificate” if this is your own device"
     is SerializationException, is IllegalArgumentException -> "The answer was not in the expected format"
-    is IOException -> "The connection failed"
+    is NoRouteToHostException -> "Nothing answered at that address"
+    is IOException -> "The connection failed" + e.message?.let { " ($it)" }.orEmpty()
     else -> "Something went wrong"
 }
 
@@ -73,7 +76,10 @@ object Http {
             override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
         }
         val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trustAll), SecureRandom()) }
-        client.newBuilder().sslSocketFactory(context.socketFactory, trustAll).hostnameVerifier { _, _ -> true }.build()
+        // Older cameras know only ciphers that OkHttp leaves out by default.
+        val anyTls = ConnectionSpec.Builder(ConnectionSpec.COMPATIBLE_TLS).allEnabledTlsVersions().allEnabledCipherSuites().build()
+        client.newBuilder().sslSocketFactory(context.socketFactory, trustAll).hostnameVerifier { _, _ -> true }
+            .connectionSpecs(listOf(anyTls, ConnectionSpec.CLEARTEXT)).build()
     }
 
     fun client(insecure: Boolean) = if (insecure) trusting else client
@@ -89,6 +95,7 @@ object Http {
         contentType: String = "application/json",
         insecure: Boolean = false,
         maxBytes: Long = 12L * 1024 * 1024,
+        redirects: Boolean = true,
     ): Reply {
         val target = url(url)
         val who = login?.takeIf { it.username.isNotEmpty() } ?: target.username.takeIf { it.isNotEmpty() }?.let { Login(it, target.password) }
@@ -99,7 +106,10 @@ object Http {
             // Bytes, not a string, so that no charset is added to the content type.
             .apply { if (body != null) post(body.toByteArray().toRequestBody(contentType.toMediaType())) }
             .build()
-        val http = client(insecure).let { if (who == null) it else it.newBuilder().authenticator(PasswordAuth(who)).build() }
+        val http = client(insecure).let {
+            if (who == null && redirects) it
+            else it.newBuilder().followRedirects(redirects).apply { if (who != null) authenticator(PasswordAuth(who)) }.build()
+        }
         return http.newCall(request).await { response ->
             if (!response.isSuccessful) {
                 val refused = response.code == 401 || response.code == 403

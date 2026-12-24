@@ -55,6 +55,21 @@ object Devices {
             .filter { it.up }.minByOrNull { it.millis } ?: DeviceStatus(false)
     }
 
+    enum class Port { OPEN, CLOSED, SILENT }
+
+    /** What each port does. A closed port still proves that something is there. */
+    suspend fun look(host: String, ports: List<Int>): Map<Int, Port> = withContext(Dispatchers.IO) {
+        ports.map { port ->
+            async {
+                port to when {
+                    connect(host, port, refusedIsUp = false).up -> Port.OPEN
+                    connect(host, port, refusedIsUp = true).up -> Port.CLOSED
+                    else -> Port.SILENT
+                }
+            }
+        }.awaitAll().toMap()
+    }
+
     private fun connect(host: String, port: Int, refusedIsUp: Boolean): DeviceStatus {
         val started = System.nanoTime()
         return try {

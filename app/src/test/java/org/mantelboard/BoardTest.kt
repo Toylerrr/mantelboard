@@ -189,6 +189,15 @@ class BoardTest {
         assertEquals(404, call("GET", "/../AndroidManifest.xml").first)
     }
 
+    @Test fun `a camera that does not answer says why`() {
+        fun problem(host: String) = runCatching { runBlocking { engine.cameras.picture(reolink.copy(host = host)) } }.exceptionOrNull()!!.message!!
+        assertTrue(problem("127.0.0.1:1"), "Reolink" in problem("127.0.0.1:1"))
+        // The web server for the settings answers, but it is no camera.
+        assertTrue(problem("127.0.0.1:${web.listeningPort}"), "not like a Reolink camera" in problem("127.0.0.1:${web.listeningPort}"))
+        val silent = runBlocking { engine.cameras.videoProblem(CameraConfig("v", type = CameraType.RTSP, rtsp = "rtsp://127.0.0.1:1/x")) }
+        assertTrue(silent, "port 1" in silent!!)
+    }
+
     @Test fun `webhooks open cameras and show messages`() {
         engine.update(engine.config.copy(cameras = listOf(reolink)))
         val hook = "/hook/${engine.config.hookToken}"
