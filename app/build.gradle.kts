@@ -54,6 +54,9 @@ android {
             test.maxHeapSize = "3g"
             test.systemProperty("robolectric.graphicsMode", "NATIVE")
             test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            // Robolectric fetches Android itself while the tests run, so it needs the mirror too.
+            test.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            test.systemProperty("robolectric.dependency.repo.id", "central-mirror")
             System.getProperties().stringPropertyNames().filter { it.startsWith("robolectric.") || it.startsWith("mantelboard.") }
                 .forEach { test.systemProperty(it, System.getProperty(it)) }
         }
