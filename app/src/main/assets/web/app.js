@@ -1,5 +1,5 @@
 import { api, el, field, newId } from '/lib.js';
-import { layoutEditor } from '/editor.js';
+import { layoutEditor, layoutsOf } from '/editor.js';
 
 const $ = (s) => document.querySelector(s);
 let saved;
@@ -232,7 +232,7 @@ const PAGES = {
     page.append(el('h1', {}, 'Layout'),
       group(config.screen, [{ key: 'orientation', label: 'Screen', type: 'select', options: [['landscape', 'Landscape'], ['portrait', 'Portrait']], redraw: true },
         ...(config.screen.orientation === 'portrait' ? [{ key: 'turnLeft', label: 'Turn the picture the other way', type: 'checkbox', help: 'If the board is upside down on your wall.' }] : [])], redraw),
-      el('br'), layoutEditor(config, presets, changed),
+      el('br'), layouts(),
       el('div', { class: 'row' }, el('h2', {}, 'On the board now'), el('button', { class: 'link', onclick: refresh }, 'Refresh')), image, note);
     refresh();
   }],
@@ -329,6 +329,40 @@ const PAGES = {
       el('button', { onclick: async () => { await api('POST', '/api/sign-out-all'); location.reload(); } }, 'Sign out every browser'));
   }],
 };
+
+let editing = 0;
+
+/** A tab for each layout, with the editor for the chosen one. */
+function layouts() {
+  const screen = config.screen;
+  const all = layoutsOf(screen);
+  editing = Math.min(editing, all.length - 1);
+  const layout = all[editing];
+  const title = (l, i) => l.name || `Layout ${i + 1}`;
+  const open = (i) => { editing = i; show('layout'); };
+  const tabs = el('div', { class: 'row tabs', role: 'group', 'aria-label': 'Layouts' }, all.map((l, i) => el('button', { 'aria-pressed': String(i === editing), onclick: () => open(i) }, title(l, i))),
+    el('button', { class: 'link', onclick: () => { screen.more.push({ id: newId(), name: '', tiles: [] }); changed(); open(all.length); } }, 'Add a layout'));
+  // The first layout is part of the screen itself, so moving means trading contents.
+  const swap = (to) => {
+    const other = all[to];
+    [layout.name, other.name] = [other.name, layout.name];
+    [layout.tiles, other.tiles] = [other.tiles, layout.tiles];
+    changed(); open(to);
+  };
+  const remove = () => {
+    for (let i = editing; i < all.length - 1; i++) { all[i].name = all[i + 1].name; all[i].tiles = all[i + 1].tiles; }
+    screen.more.pop();
+    changed(); open(Math.max(0, editing - 1));
+  };
+  return el('div', {}, tabs,
+    all.length > 1
+      ? el('p', { class: 'help' }, 'Press left and right on the remote, or swipe on a tablet, to change layouts. Up and down go through any Home Assistant switches.')
+      : el('p', { class: 'help' }, 'Add another layout to change between them with left and right on the remote.'),
+    all.length > 1 && el('div', { class: 'fields' }, field(layout, 'name', { label: 'Name of this layout', placeholder: title(layout, editing) }, () => { changed(); tabs.children[editing].textContent = title(layout, editing); })),
+    all.length > 1 && el('div', { class: 'row tabs' }, el('button', { disabled: editing === 0, onclick: () => swap(editing - 1) }, 'Move earlier'), el('button', { disabled: editing === all.length - 1, onclick: () => swap(editing + 1) }, 'Move later'),
+      el('button', { class: 'danger', onclick: remove }, 'Remove this layout')),
+    el('br'), layoutEditor(config, layout, presets, changed));
+}
 
 /** Opens a page again with a message on it. */
 function openWith(page, message) {
@@ -456,6 +490,7 @@ automation:
 }
 
 function show(name) {
+  stale = false;
   current = PAGES[name] ? name : 'layout';
   const page = $('#page');
   page.replaceChildren();
@@ -476,6 +511,10 @@ function datalist(id, options) {
   document.body.append(el('datalist', { id }, options.map(([value, label]) => el('option', { value }, label ?? ''))));
 }
 
+/** Pages that hold a search or a half-filled form, which a redraw would throw away. */
+const KEEP = ['layout', 'cameras', 'photos', 'weather'];
+let stale = false;
+
 async function refreshStatus() {
   const before = JSON.stringify([status.homeassistant, status.problems]);
   status = await api('GET', '/api/status');
@@ -483,10 +522,11 @@ async function refreshStatus() {
     entities = await api('GET', '/api/entities');
     datalist('entities', entities.map((e) => [e.id, e.name]));
   }
-  if (JSON.stringify([status.homeassistant, status.problems]) === before) return;
-  // Do not redraw a page while someone is typing in it.
-  if (current && !$('#page').contains(document.activeElement)) show(current);
-  else drawNav();
+  if (JSON.stringify([status.homeassistant, status.problems]) !== before) { stale = true; drawNav(); }
+  // Do not redraw a page while someone is typing in it. The next round tries again.
+  const page = $('#page');
+  const busy = page.contains(document.activeElement) && document.activeElement !== page;
+  if (stale && current && !busy && !KEEP.includes(current)) show(current);
 }
 
 async function load() {

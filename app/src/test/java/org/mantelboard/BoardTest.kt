@@ -29,6 +29,8 @@ import org.mantelboard.data.Discovery
 import org.mantelboard.data.Immich
 import org.mantelboard.model.masked
 import org.mantelboard.model.AlbumConfig
+import org.mantelboard.model.FIRST_LAYOUT
+import org.mantelboard.model.Layout
 import org.mantelboard.model.ImmichConfig
 import org.mantelboard.model.CameraConfig
 import org.mantelboard.model.CameraType
@@ -251,6 +253,19 @@ class BoardTest {
             assertEquals(listOf("127.0.0.1"), runBlocking { Discovery.scan(listOf("127.0.0.1"), device.localPort) })
         }
         assertEquals("a web server is not a camera", emptyList<String>(), runBlocking { Discovery.scan(listOf("127.0.0.1"), web.listeningPort) })
+    }
+
+    @Test fun `the remote goes through the layouts`() {
+        engine.turnLayout(1)
+        assertEquals("with one layout nothing changes", FIRST_LAYOUT, engine.layout.value)
+        engine.update(engine.config.copy(screen = engine.config.screen.copy(more = listOf(Layout("cams", "Cameras"), Layout("pics", "Photos")))))
+        val seen = List(3) { engine.turnLayout(1); engine.layout.value }
+        assertEquals(listOf("cams", "pics", FIRST_LAYOUT), seen)
+        engine.turnLayout(-1)
+        assertEquals("pics", engine.layout.value)
+        engine.update(engine.config.copy(screen = engine.config.screen.copy(more = emptyList())))
+        engine.turnLayout(1)
+        assertEquals("a removed layout does no harm", FIRST_LAYOUT, engine.layout.value)
     }
 
     @Test fun `webhooks open cameras and show messages`() {

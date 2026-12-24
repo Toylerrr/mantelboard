@@ -33,6 +33,7 @@ import org.mantelboard.data.Trouble
 import org.mantelboard.data.Weather
 import org.mantelboard.data.explain
 import org.mantelboard.model.AppJson
+import org.mantelboard.model.FIRST_LAYOUT
 import org.mantelboard.model.CalendarConfig
 import org.mantelboard.model.CameraConfig
 import org.mantelboard.model.CameraType
@@ -86,6 +87,16 @@ class Engine(
 
     /** Whether something asked for the screen to be on or off. Null follows the night hours. */
     val screenOn = MutableStateFlow<Boolean?>(null)
+
+    /** The id of the layout on the screen. */
+    val layout = MutableStateFlow(FIRST_LAYOUT)
+
+    /** Moves to the next layout, or the one before with -1. After the last comes the first. */
+    fun turnLayout(step: Int) {
+        val ids = config.screen.layouts.map { it.id }
+        val at = ids.indexOf(layout.value).coerceAtLeast(0)
+        layout.value = ids[(at + step).mod(ids.size)]
+    }
 
     private class Running(val settings: Any?, val job: Job)
     private val running = mutableMapOf<String, Running>()

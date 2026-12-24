@@ -33,7 +33,7 @@ To see the address and a new code later, press OK on the remote or tap the board
 | Photos | Albums from your own [Immich](https://immich.app) server, photos you upload to the board, or both |
 | News, Message, Quote, Countdown, Logo | |
 
-Any tile can take turns between several kinds of content. There are five starting layouts, landscape and portrait, three themes and two tile styles.
+Any tile can take turns between several kinds of content. A board can have several layouts, and left and right on the remote (or a swipe on a tablet) change between them. There are five starting layouts, landscape and portrait, three themes and two tile styles.
 
 ## Camera alerts
 

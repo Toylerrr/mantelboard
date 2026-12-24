@@ -117,3 +117,6 @@ nav a[aria-current] { background: var(--panel); font-weight: 600; box-shadow: in
   .editor { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 34rem) { #savebar span { display: none; } }
+
+.tabs { margin: .9rem 0 .5rem; }
+.tabs [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

@@ -42,7 +42,11 @@ function describe(tile, config) {
   return ids.map((id) => names.find((n) => n[0] === id)?.[1]).filter(Boolean).join(', ') || 'Not chosen yet';
 }
 
-export function layoutEditor(config, presets, changed) {
+/** The layouts in the order the remote goes through them. Each has a name and tiles. */
+export const layoutsOf = (screen) => [screen, ...screen.more];
+
+/** Edits the tiles of one layout, which is either the screen itself or one of its `more`. */
+export function layoutEditor(config, layout, presets, changed) {
   const root = el('div');
   let selected = null;
   let mode = 'tiles';
@@ -116,7 +120,7 @@ export function layoutEditor(config, presets, changed) {
   }
 
   function remove(t) {
-    screen.tiles = screen.tiles.filter((x) => x !== t);
+    layout.tiles = layout.tiles.filter((x) => x !== t);
     selected = null;
     changed();
     drawStage();
@@ -131,7 +135,7 @@ export function layoutEditor(config, presets, changed) {
       stage.replaceChildren(node);
       return;
     }
-    stage.replaceChildren(...screen.tiles.map((t) => {
+    stage.replaceChildren(...layout.tiles.map((t) => {
       const name = TILES[t.type][0];
       const node = el('div', {
         class: `tile${t === selected ? ' selected' : ''}${t.type === 'photos' ? ' photo' : ''}`, tabindex: 0, 'data-type': t.type,
@@ -154,7 +158,7 @@ export function layoutEditor(config, presets, changed) {
     }
     const t = selected;
     if (!t) { side.replaceChildren(el('h2', {}, 'No tile selected'), el('p', { class: 'help' }, 'Select a tile to change it. Then drag it to move it, or pull its corner to resize it.')); return; }
-    const order = (to) => { screen.tiles = to === 'front' ? [...screen.tiles.filter((x) => x !== t), t] : [t, ...screen.tiles.filter((x) => x !== t)]; changed(); drawStage(); };
+    const order = (to) => { layout.tiles = to === 'front' ? [...layout.tiles.filter((x) => x !== t), t] : [t, ...layout.tiles.filter((x) => x !== t)]; changed(); drawStage(); };
     const more = el('select', { 'aria-label': 'Add content that takes turns here', onchange: () => {
       t.also.push({ type: more.value, opts: {} });
       changed(); drawStage(); drawSide();
@@ -171,17 +175,17 @@ export function layoutEditor(config, presets, changed) {
   const add = el('select', { 'aria-label': 'Add a tile', onchange: () => {
     const [, w, h] = TILES[add.value];
     selected = { id: newId(), type: add.value, x: Math.floor((GRID - w) / 2), y: Math.floor((GRID - h) / 2), w, h, opts: {}, also: [], every: 20 };
-    screen.tiles.push(selected);
+    layout.tiles.push(selected);
     add.value = '';
     changed(); drawStage(); drawSide();
   } }, el('option', { value: '' }, 'Add a tile…'), Object.entries(TILES).map(([k, v]) => el('option', { value: k }, v[0])));
 
-  const preset = el('select', { 'aria-label': 'Start from a layout', onchange: () => {
-    screen.tiles = presets[preset.value][screen.orientation].map((t) => ({ opts: {}, also: [], every: 20, ...structuredClone(t), id: newId() }));
+  const preset = el('select', { 'aria-label': 'Fill with a ready-made layout', onchange: () => {
+    layout.tiles = presets[preset.value][screen.orientation].map((t) => ({ opts: {}, also: [], every: 20, ...structuredClone(t), id: newId() }));
     selected = null;
     preset.value = '';
     changed(); drawStage(); drawSide();
-  } }, el('option', { value: '' }, 'Start from a layout…'), Object.entries(presets).map(([k, v]) => el('option', { value: k }, v.label)));
+  } }, el('option', { value: '' }, 'Fill with a ready-made layout…'), Object.entries(presets).map(([k, v]) => el('option', { value: k }, v.label)));
 
   const toggle = el('button', { 'aria-pressed': 'false', onclick: () => {
     mode = mode === 'tiles' ? 'alert' : 'tiles';

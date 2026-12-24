@@ -19,6 +19,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
 import org.mantelboard.App
 import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
@@ -30,6 +33,7 @@ class BoardActivity : ComponentActivity() {
     private val app get() = application as App
     private val address = MutableStateFlow<String?>(null)
     private val showSetup = MutableStateFlow(false)
+    private var focus: FocusManager? = null
 
     private val networkWatcher = object : ConnectivityManager.NetworkCallback() {
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = findAddress()
@@ -51,6 +55,10 @@ class BoardActivity : ComponentActivity() {
             val host by address.collectAsState()
             val port by app.port.collectAsState()
             val code by app.access.code.collectAsState()
+            val layout by engine.layout.collectAsState()
+            focus = LocalFocusManager.current
+            // The switch that had the focus slides away with its layout.
+            LaunchedEffect(layout) { focus?.clearFocus() }
             val signIns by app.access.signIns.collectAsState()
             LaunchedEffect(signIns) { if (signIns > 0) showSetup.value = false }
 
@@ -65,6 +73,7 @@ class BoardActivity : ComponentActivity() {
                 onTap = ::activate,
                 onAlertDone = { engine.alert.compareAndSet(it, null) },
                 onNoticeDone = { engine.notice.compareAndSet(it, null) },
+                layout = layout, onTurn = ::turn,
             )
         }
     }
@@ -77,6 +86,25 @@ class BoardActivity : ComponentActivity() {
             engine.screenOn.value == false -> engine.screenOn.value = null
             else -> showSetup.value = !showSetup.value
         }
+    }
+
+    private fun turn(step: Int) {
+        if (app.engine.alert.value == null && !showSetup.value) app.engine.turnLayout(step)
+    }
+
+    /** With several layouts, left and right change the layout, and up and down go through the switches on it. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val several = app.engine.config.screen.more.isNotEmpty()
+        val action: () -> Unit = when (event.keyCode.takeIf { several }) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> { { turn(-1) } }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { { turn(1) } }
+            KeyEvent.KEYCODE_DPAD_UP -> { { focus?.moveFocus(FocusDirection.Previous) } }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { { focus?.moveFocus(FocusDirection.Next) } }
+            else -> return super.dispatchKeyEvent(event)
+        }
+        // Holding a button down does not race through the layouts.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) action()
+        return true
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = when (keyCode) {

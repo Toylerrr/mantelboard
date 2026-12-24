@@ -202,8 +202,19 @@ data class Screen(
     val sound: Boolean = true,
     val alertArea: Area = Area(),
     val night: Night = Night(),
+    /** The first layout. Its fields are here, not in a list, because older versions had only one. */
+    val name: String = "",
     val tiles: List<Tile>? = null,
-)
+    /** More layouts, reached with the left and right buttons of the remote. */
+    val more: List<Layout> = emptyList(),
+) {
+    val layouts: List<Layout> get() = listOf(Layout(FIRST_LAYOUT, name, tiles.orEmpty())) + more
+}
+
+const val FIRST_LAYOUT = "first"
+
+@Serializable
+data class Layout(val id: String = newId(), val name: String = "", val tiles: List<Tile> = emptyList())
 
 @Serializable
 enum class TileType {
@@ -245,6 +256,11 @@ private fun Area.fitted(): Area {
     return Area(x.coerceIn(0, GRID - w), y.coerceIn(0, GRID - h), w, h)
 }
 
+private fun List<Tile>.fitted() = distinctBy { it.id }.map {
+    val a = Area(it.x, it.y, it.w, it.h).fitted()
+    it.copy(x = a.x, y = a.y, w = a.w, h = a.h, every = it.every.coerceIn(3, 3600))
+}
+
 /** Repairs anything out of range, so that a hand-edited file cannot break the board. */
 fun Config.cleaned(defaultTiles: (Orientation) -> List<Tile>): Config = copy(
     version = 1,
@@ -274,10 +290,8 @@ fun Config.cleaned(defaultTiles: (Orientation) -> List<Tile>): Config = copy(
     screen = screen.copy(
         margin = screen.margin.coerceIn(0.0, 6.0),
         alertArea = screen.alertArea.fitted(),
-        tiles = (screen.tiles ?: defaultTiles(screen.orientation)).distinctBy { it.id }.map {
-            val a = Area(it.x, it.y, it.w, it.h).fitted()
-            it.copy(x = a.x, y = a.y, w = a.w, h = a.h, every = it.every.coerceIn(3, 3600))
-        },
+        tiles = (screen.tiles ?: defaultTiles(screen.orientation)).fitted(),
+        more = screen.more.filter { it.id.isNotBlank() && it.id != FIRST_LAYOUT }.distinctBy { it.id }.map { it.copy(tiles = it.tiles.fitted()) },
     ),
 )
 
