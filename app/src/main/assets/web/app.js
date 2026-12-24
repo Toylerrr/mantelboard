@@ -289,6 +289,7 @@ const PAGES = {
   news: ['News and messages', (page) => page.append(el('h1', {}, 'News and messages'), el('h2', {}, 'News'), el('p', { class: 'help' }, 'Any RSS or Atom feed works.'), listOf('feeds'),
     el('h2', {}, 'Messages'), listOf('messages'), el('h2', {}, 'Quote of the day'), quotes())],
   photos: ['Photos and logo', (page) => {
+    page.append(el('h1', {}, 'Photos and logo'), el('h2', {}, 'Immich albums'), immich(), el('h2', {}, 'Photos on the board'));
     const grid = el('ul', { class: 'photos' });
     const result = el('p', { class: 'result', role: 'status' });
     const draw = (names) => grid.replaceChildren(...names.map((n) => el('li', {}, el('img', { src: `/api/photos/${n}`, alt: '', loading: 'lazy' }), el('button', { class: 'link danger', onclick: async () => draw(await api('DELETE', `/api/photos/${n}`)) }, 'Remove'))));
@@ -300,7 +301,7 @@ const PAGES = {
       }
       say(result, 'Done', true);
     };
-    page.append(el('h1', {}, 'Photos and logo'), el('p', {}, 'Photos are stored on the board itself.'),
+    page.append(el('p', {}, 'These are stored on the board itself.'),
       el('label', {}, 'Add photos', el('input', { type: 'file', accept: 'image/*', multiple: true, onchange: (e) => upload([...e.target.files], async (f) => draw(await api('POST', '/api/photos', await shrink(f, 1920)))) })), result, grid,
       el('h2', {}, 'Logo'), el('label', {}, 'Choose a logo', el('input', { type: 'file', accept: 'image/*', onchange: (e) => upload([...e.target.files], async (f) => api('POST', '/api/logo', await shrink(f, 1024, 'image/png'))) })),
       el('p', {}, el('button', { class: 'link danger', onclick: () => api('DELETE', '/api/logo').then(() => say(result, 'Logo removed', true)) }, 'Remove logo')),
@@ -325,6 +326,43 @@ const PAGES = {
       el('button', { onclick: async () => { await api('POST', '/api/sign-out-all'); location.reload(); } }, 'Sign out every browser'));
   }],
 };
+
+/** Connects to Immich and lets the person tick albums. */
+function immich() {
+  const c = config.immich;
+  const result = el('p', { class: 'result', role: 'status' });
+  const list = el('div');
+  let albums = config.albums.map((a) => ({ ...a }));
+  const draw = () => {
+    const box = { ids: config.albums.map((a) => a.id) };
+    const label = (a) => {
+      const problem = status.problems[`album:${a.id}`];
+      return `${a.name}${a.count === undefined ? '' : ` (${a.count})`}${problem ? `: ${problem}` : ''}`;
+    };
+    list.replaceChildren(albums.length ? field(box, 'ids', { label: 'Albums to show', type: 'checks', options: albums.map((a) => [a.id, label(a)]), help: 'New photos in these albums appear within half an hour. Videos are left out.' }, () => {
+      config.albums = albums.filter((a) => box.ids.includes(a.id)).map(({ id, name }) => ({ id, name }));
+      changed();
+    }) : '');
+  };
+  draw();
+  return el('div', {}, el('p', {}, 'Show photos straight from your own Immich server. The board only reads them.'),
+    group(c, [{ key: 'url', label: 'Address', placeholder: 'http://192.168.1.20:2283' },
+      { key: 'key', label: 'API key', type: 'password', help: 'In Immich: Account settings, API keys, New API key. It needs only album.read, asset.read and asset.view.' },
+      { key: 'insecure', label: 'Accept self-signed certificate', type: 'checkbox' }]),
+    el('div', { class: 'row' }, el('button', { onclick: async (e) => {
+      const button = e.target;
+      button.disabled = true;
+      say(result, 'Looking…', true);
+      try {
+        const found = await api('POST', '/api/immich/albums', config);
+        // An album that is gone stays listed, so that it can be unticked.
+        albums = [...found, ...config.albums.filter((a) => !found.some((f) => f.id === a.id))];
+        say(result, found.length ? 'Connected. Tick the albums to show, then save.' : 'Connected, but this account has no albums yet', true);
+        draw();
+      } catch (err) { say(result, err.message, false); }
+      button.disabled = false;
+    } }, 'Find my albums'), result), list);
+}
 
 function quotes() {
   const list = { text: config.quotes.map((q) => (q.by ? `${q.text} | ${q.by}` : q.text)).join('\n') };

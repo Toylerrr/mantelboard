@@ -47,6 +47,9 @@ data class Config(
     val messages: List<Message> = emptyList(),
     val quotes: List<Quote> = emptyList(),
     val welcome: String = "",
+    val immich: ImmichConfig = ImmichConfig(),
+    /** The Immich albums to show. */
+    val albums: List<AlbumConfig> = emptyList(),
     val screen: Screen = Screen(),
 ) {
     val zone: ZoneId
@@ -67,6 +70,12 @@ data class WeatherSource(val source: Origin = Origin.DIRECT, val entity: String 
 
 @Serializable
 data class HaConfig(val url: String = "", val token: String = "", val insecure: Boolean = false)
+
+@Serializable
+data class ImmichConfig(val url: String = "", val key: String = "", val insecure: Boolean = false)
+
+@Serializable
+data class AlbumConfig(val id: String, val name: String = "")
 
 @Serializable
 data class EntityConfig(val id: String, val entity: String = "", val name: String = "", val control: Boolean = false)
@@ -243,6 +252,11 @@ fun Config.cleaned(defaultTiles: (Orientation) -> List<Tile>): Config = copy(
     weekStart = weekStart.coerceIn(1, 7),
     location = location.takeIf { (it.lat ?: 999.0) in -90.0..90.0 && (it.lon ?: 999.0) in -180.0..180.0 } ?: Place(location.name),
     homeassistant = homeassistant.copy(url = homeassistant.url.trim().trimEnd('/')),
+    immich = immich.copy(
+        url = immich.url.trim().trimEnd('/').removeSuffix("/api").trimEnd('/').let { if (it.isEmpty() || "://" in it) it else "http://$it" },
+        key = immich.key.trim(),
+    ),
+    albums = albums.filter { it.id.isNotBlank() }.distinctBy { it.id },
     entities = entities.distinctBy { it.id }.map { it.copy(entity = it.entity.trim()) },
     calendars = calendars.distinctBy { it.id }.map { it.copy(url = it.url.trim(), refresh = it.refresh.coerceIn(1, 1440)) },
     feeds = feeds.distinctBy { it.id }.map { it.copy(url = it.url.trim()) },
@@ -272,6 +286,7 @@ fun Config.masked(): Config {
     fun hide(s: String) = if (s.isEmpty()) "" else MASK
     return copy(
         homeassistant = homeassistant.copy(token = hide(homeassistant.token)),
+        immich = immich.copy(key = hide(immich.key)),
         cameras = cameras.map { it.copy(password = hide(it.password)) },
         metrics = metrics.map { it.copy(token = hide(it.token)) },
     )
@@ -282,6 +297,7 @@ fun Config.unmasked(stored: Config): Config {
     fun pick(sent: String, old: String?) = if (sent == MASK) old.orEmpty() else sent
     return copy(
         homeassistant = homeassistant.copy(token = pick(homeassistant.token, stored.homeassistant.token)),
+        immich = immich.copy(key = pick(immich.key, stored.immich.key)),
         cameras = cameras.map { c -> c.copy(password = pick(c.password, stored.cameras.find { it.id == c.id }?.password)) },
         metrics = metrics.map { m -> m.copy(token = pick(m.token, stored.metrics.find { it.id == m.id }?.token)) },
     )

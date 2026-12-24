@@ -25,6 +25,9 @@ import org.mantelboard.engine.Store
 import org.mantelboard.model.AlertConfig
 import org.mantelboard.model.AppJson
 import org.mantelboard.model.CalendarConfig
+import org.mantelboard.data.Immich
+import org.mantelboard.model.AlbumConfig
+import org.mantelboard.model.ImmichConfig
 import org.mantelboard.model.CameraConfig
 import org.mantelboard.model.CameraType
 import org.mantelboard.model.EntityConfig
@@ -196,6 +199,24 @@ class BoardTest {
         assertTrue(problem("127.0.0.1:${web.listeningPort}"), "not like a Reolink camera" in problem("127.0.0.1:${web.listeningPort}"))
         val silent = runBlocking { engine.cameras.videoProblem(CameraConfig("v", type = CameraType.RTSP, rtsp = "rtsp://127.0.0.1:1/x")) }
         assertTrue(silent, "port 1" in silent!!)
+    }
+
+    @Test fun `immich albums give photos, in old and new versions`() {
+        val immich = ImmichConfig(home.base + "/", "im-key")
+        home.newImmich = false
+        assertEquals(listOf("From Mia", "Summer"), runBlocking { Immich.albums(immich.copy(url = home.base)) }.map { it.name })
+        assertEquals(listOf("p1", "p2"), runBlocking { Immich.photos(immich.copy(url = home.base), "al-1") })
+        home.newImmich = true
+        engine.update(engine.config.copy(immich = immich, albums = listOf(AlbumConfig("al-1", "Summer"))))
+        waitFor("the album") { engine.board.value.albums["al-1"] == listOf("p1", "p2") }
+
+        signIn()
+        val sent = call("GET", "/api/config").second
+        assertFalse("the key is hidden", "im-key" in sent)
+        assertEquals(200 to """[{"id":"al-1","name":"Summer","count":3}]""", call("POST", "/api/immich/albums", sent))
+        fun problem(key: String) = runCatching { runBlocking { Immich.albums(ImmichConfig(home.base, key)) } }.exceptionOrNull()?.message.orEmpty()
+        assertTrue("did not accept" in problem("wrong"))
+        assertTrue("album.read" in problem("small-key"))
     }
 
     @Test fun `webhooks open cameras and show messages`() {

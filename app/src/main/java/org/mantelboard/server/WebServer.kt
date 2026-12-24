@@ -22,6 +22,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.mantelboard.BuildConfig
 import org.mantelboard.data.Cameras
+import org.mantelboard.data.Immich
 import org.mantelboard.data.Devices
 import org.mantelboard.data.HomeAssistant
 import org.mantelboard.data.Link
@@ -120,6 +121,15 @@ class WebServer(
             "GET /api/places" -> json(AppJson.encodeToJsonElement(runBlocking { openMeteo.find(s.query("q").orEmpty().take(100)) }))
             "GET /api/screen.jpg" -> picture(screenshot() ?: throw Refusal(Status.NOT_FOUND, "The board is not on screen right now"), "image/jpeg")
             "POST /api/test" -> test(s)
+            "POST /api/immich/albums" -> {
+                val c = store.clean(decode<Config>(readJson(s)).unmasked(engine.config)).immich
+                val albums = try {
+                    runBlocking { Immich.albums(c) }
+                } catch (e: Exception) {
+                    throw Trouble(explain(e))
+                }
+                json(buildJsonArray { albums.forEach { addJsonObject { put("id", it.id); put("name", it.name); put("count", it.count) } } })
+            }
             "POST /api/test-alert" -> {
                 val cam = engine.findCamera(readJson(s).text("camera")) ?: throw Refusal(Status.NOT_FOUND, "Save the camera first")
                 engine.raise(cam, Sighting.PERSON, always = true)

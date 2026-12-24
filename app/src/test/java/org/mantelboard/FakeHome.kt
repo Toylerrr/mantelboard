@@ -61,6 +61,7 @@ class FakeHome(private val today: LocalDate = LocalDate.now(), private val zone:
         val path = r.url.encodedPath
         val auth = r.headers["Authorization"]
         return when {
+            path.startsWith("/api/") && r.headers["x-api-key"] != null -> immich(r)
             path == "/family.ics" -> text(calendar())
             path == "/news.xml" -> text("<rss><channel>" + listOf("Ferry service returns to the harbour after a two-year refit", "Volunteers finish the rail trail bridge ahead of spring", "Library extends weekend hours", "Late snow forecast for the lakeshore").joinToString("") { "<item><title>$it</title></item>" } + "</channel></rss>")
             path == "/v1/forecast" -> text(forecast())
@@ -79,6 +80,29 @@ class FakeHome(private val today: LocalDate = LocalDate.now(), private val zone:
             path.startsWith("/api/camera_proxy/") -> picture(2)
             path.startsWith("/api/history/") -> text("""[[{"state":"900","last_changed":"${today}T01:00:00+00:00"},{"state":"unavailable","last_changed":"${today}T02:00:00+00:00"},{"state":"1100","last_changed":"${today}T03:00:00+00:00"}]]""")
             else -> text("not found", 404)
+        }
+    }
+
+    /** Immich before version 3 listed the photos in the album. Later versions need a search. */
+    var newImmich = true
+
+    private fun immich(r: RecordedRequest): MockResponse {
+        val path = r.url.encodedPath.removePrefix("/api/")
+        fun asset(id: String, type: String = "IMAGE") = """{"id":"$id","type":"$type"}"""
+        return when {
+            r.headers["x-api-key"] == "small-key" -> text("{}", 403)
+            r.headers["x-api-key"] != "im-key" -> text("{}", 401)
+            path == "albums" -> if (r.url.queryParameter("shared") == null) text("""[{"id":"al-1","albumName":"Summer","assetCount":3}]""")
+                else if (newImmich) text("{}", 400) else text("""[{"id":"al-2","albumName":"From Mia","assetCount":1},{"id":"al-1","albumName":"Summer","assetCount":3}]""")
+            path == "albums/al-1" -> text(if (newImmich) """{"id":"al-1","albumName":"Summer"}""" else """{"id":"al-1","assets":[${asset("p1")},${asset("v1", "VIDEO")},${asset("p2")}]}""")
+            path == "search/metadata" -> {
+                val body = r.body?.utf8().orEmpty()
+                if ("al-1" !in body) text("{}", 400)
+                else if ("\"cursor\":\"next\"" in body) text("""{"assets":{"items":[${asset("p2")}],"nextCursor":null,"nextPage":null}}""")
+                else text("""{"assets":{"items":[${asset("p1")},${asset("v1", "VIDEO")}],"nextCursor":"next","nextPage":"2"}}""")
+            }
+            path.startsWith("assets/p") && r.url.queryParameter("size") == "preview" -> picture(2)
+            else -> text("{}", 404)
         }
     }
 

@@ -18,7 +18,7 @@ export const TILES = {
   entities: ['Home Assistant', 6, 7, [{ key: 'title', label: 'Title', placeholder: 'Home' }, some('entities', 'Entities')]],
   devices: ['Devices', 6, 6, [some('devices', 'Devices')]],
   news: ['News', 10, 6, [some('feeds', 'Sources')]],
-  photos: ['Photos', 10, 10, [{ key: 'every', label: 'Seconds for each photo', type: 'number', min: 5, placeholder: '60' }, fit('fill')]],
+  photos: ['Photos', 10, 10, [{ key: 'ids', label: 'Immich albums', type: 'checks', from: 'albums', empty: 'Add albums under Photos and logo.', help: 'Leave all unticked to show every album, and the photos stored on the board.' }, { key: 'every', label: 'Seconds for each photo', type: 'number', min: 5, placeholder: '60' }, { key: 'inOrder', label: 'Show in album order, not shuffled', type: 'checkbox' }, fit('fill')]],
   countdown: ['Countdown', 6, 5, [some('countdowns', 'Countdowns')]],
   message: ['Message', 8, 4, [{ key: 'text', label: 'Text', type: 'textarea', help: 'Leave empty to take turns through all your messages.' }]],
   quote: ['Quote of the day', 8, 4, []],

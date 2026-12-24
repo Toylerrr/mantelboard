@@ -19,6 +19,7 @@ import org.mantelboard.data.Devices
 import org.mantelboard.data.Event
 import org.mantelboard.data.HaState
 import org.mantelboard.data.HomeAssistant
+import org.mantelboard.data.Immich
 import org.mantelboard.data.Http
 import org.mantelboard.data.Ics
 import org.mantelboard.data.Link
@@ -55,6 +56,8 @@ data class Board(
     val metrics: Map<String, List<Point>> = emptyMap(),
     val entities: Map<String, HaState> = emptyMap(),
     val photos: List<File> = emptyList(),
+    /** The photos in each Immich album, by id. */
+    val albums: Map<String, List<String>> = emptyMap(),
     val logo: File? = null,
     /** What failed last time it was refreshed, by job name such as `calendar:ab12`. */
     val problems: Map<String, String> = emptyMap(),
@@ -156,6 +159,10 @@ class Engine(
             val headlines = News.load(feed.url)
             mutableBoard.update { it.copy(news = it.news + (feed.id to headlines)) }
         }
+        for (album in c.albums) every("album:${album.id}", 1800, c.immich) {
+            val photos = Immich.photos(c.immich, album.id)
+            mutableBoard.update { it.copy(albums = it.albums + (album.id to photos)) }
+        }
         for (d in c.devices) every("device:${d.id}", 30, d.copy(name = "")) {
             val status = Devices.check(d)
             mutableBoard.update { it.copy(devices = it.devices + (d.id to status)) }
@@ -189,6 +196,7 @@ class Engine(
         b.copy(
             calendars = b.calendars.filterKeys { id -> c.calendars.any { it.id == id } },
             news = b.news.filterKeys { id -> c.feeds.any { it.id == id } },
+            albums = b.albums.filterKeys { id -> c.albums.any { it.id == id } },
             devices = b.devices.filterKeys { id -> c.devices.any { it.id == id } },
             metrics = b.metrics.filterKeys { id -> c.metrics.any { it.id == id } },
         )

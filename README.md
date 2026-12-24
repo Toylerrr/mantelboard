@@ -30,7 +30,8 @@ To see the address and a new code later, press OK on the remote or tap the board
 | Home Assistant | Live states. Lights, switches, fans, scenes and scripts can be switched from the board if you allow it for each one |
 | Devices | Whether a printer, router or server is up |
 | Number, Graph, Gauge | Typed in, or from Home Assistant, REST, GraphQL or InfluxDB |
-| News, Message, Quote, Countdown, Photos, Logo | |
+| Photos | Albums from your own [Immich](https://immich.app) server, photos you upload to the board, or both |
+| News, Message, Quote, Countdown, Logo | |
 
 Any tile can take turns between several kinds of content. There are five starting layouts, landscape and portrait, three themes and two tile styles.
 

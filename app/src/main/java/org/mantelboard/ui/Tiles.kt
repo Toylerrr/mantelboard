@@ -21,8 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,9 +41,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import org.mantelboard.data.Event
 import org.mantelboard.data.HaState
+import org.mantelboard.data.Immich
 import org.mantelboard.engine.Board
 import org.mantelboard.engine.Engine
 import org.mantelboard.model.CameraType
@@ -51,16 +70,6 @@ import org.mantelboard.model.flag
 import org.mantelboard.model.int
 import org.mantelboard.model.text
 import org.mantelboard.model.texts
-import java.io.File
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import java.util.Locale
-import kotlin.math.floor
-import kotlin.math.roundToInt
 
 /** What every tile needs: the data, the time, and the engine for pictures and taps. */
 class Scene(val board: Board, val now: ZonedDateTime, val engine: Engine?) {
@@ -506,14 +515,44 @@ private fun picture(file: File?, maxSide: Int): ImageBitmap? {
     return image
 }
 
+/** Either a photo stored on the board or the id of one in Immich. */
+private data class Photo(val file: File?, val immich: String = "")
+
 @Composable
 private fun PhotosTile(o: JsonObject, s: Scene) {
-    val photos = s.board.photos
-    if (photos.isEmpty()) return Hint("Add photos in Settings")
+    val chosen = o.texts("ids").filter { id -> s.config.albums.any { it.id == id } }
+    val photos = remember(s.board.photos, s.board.albums, s.config.albums, chosen) {
+        // Without a choice of albums the tile shows everything there is.
+        val albums = chosen.ifEmpty { s.config.albums.map { it.id } }.flatMap { s.board.albums[it].orEmpty() }.distinct()
+        (if (chosen.isEmpty()) s.board.photos.map { Photo(it) } else emptyList()) + albums.map { Photo(null, it) }
+    }
+    if (photos.isEmpty()) {
+        if (s.config.albums.isEmpty()) return Hint("Add photos in Settings")
+        val problem = s.config.albums.firstNotNullOfOrNull { s.board.problems["album:${it.id}"] }
+        return Hint(problem?.let { "Immich: $it" } ?: if (s.config.albums.all { it.id in s.board.albums }) "No photos in these albums" else "Loading photos…")
+    }
     val every = o.int("every", 60).coerceIn(5, 86_400)
-    val file = photos[((s.seconds / every) % photos.size).toInt()]
-    Crossfade(file, Modifier.fillMaxSize(), tween(1500), label = "photo") { shown ->
-        picture(shown, 1920)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = if (o.text("fit") == "fit") ContentScale.Fit else ContentScale.Crop) }
+    val turn = s.seconds / every
+    val round = turn / photos.size
+    // Each round has its own order, which stays the same while the round lasts.
+    val order = remember(photos, round, o.flag("inOrder")) { if (o.flag("inOrder")) photos else photos.shuffled(Random(round)) }
+    val photo = order[(turn % photos.size).toInt()]
+
+    // The last photo stays until the next one has arrived.
+    var shown by remember { mutableStateOf<ImageBitmap?>(null) }
+    val immich = s.config.immich
+    LaunchedEffect(photo, immich) {
+        val next = try {
+            withContext(Dispatchers.IO) { photo.file?.readBytes() ?: Immich.picture(immich, photo.immich) }.let { decodePicture(it, 1920) }?.asImageBitmap()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // A photo that was just deleted, or a server that is restarting. The next turn tries another.
+        }
+        if (next != null) shown = next
+    }
+    Crossfade(shown, Modifier.fillMaxSize(), tween(1500), label = "photo") { image ->
+        if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = if (o.text("fit") == "fit") ContentScale.Fit else ContentScale.Crop)
     }
 }
 

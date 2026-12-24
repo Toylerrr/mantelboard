@@ -23,6 +23,8 @@ import org.mantelboard.engine.Board
 import org.mantelboard.engine.Engine
 import org.mantelboard.engine.Notice
 import org.mantelboard.engine.Store
+import org.mantelboard.model.ImmichConfig
+import org.mantelboard.model.AlbumConfig
 import org.mantelboard.model.AppJson
 import org.mantelboard.model.Area
 import org.mantelboard.model.CalendarConfig
@@ -111,8 +113,9 @@ class ScreenTest {
         )
     }
 
-    private fun draw(name: String, screen: Screen, alert: Alert? = null, notice: Notice? = null, screenOn: Boolean? = null, setup: SetupInfo? = null): Bitmap {
-        val b = board(screen)
+    private fun draw(name: String, screen: Screen, alert: Alert? = null, notice: Notice? = null, screenOn: Boolean? = null, setup: SetupInfo? = null) = draw(name, board(screen), alert, notice, screenOn, setup)
+
+    private fun draw(name: String, b: Board, alert: Alert? = null, notice: Notice? = null, screenOn: Boolean? = null, setup: SetupInfo? = null): Bitmap {
         compose.setContent { BoardScreen(b, engine, alert, notice, screenOn, setup, {}, {}, {}, fixedTime = now) }
         // Camera pictures come over a real connection, so give them a moment.
         repeat(8) { Thread.sleep(150); compose.mainClock.advanceTimeBy(300); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
@@ -136,6 +139,13 @@ class ScreenTest {
         store.addPhoto(FakeHome.scene(1, 1920, 1080))
         draw("photo", preset("photo"))
         shows("2:05")
+    }
+
+    @Test fun immichAlbum() {
+        val photos = Tile(type = TileType.PHOTOS, x = 0, y = 0, w = 24, h = 24)
+        val b = board(Screen(tiles = listOf(photos))).let { it.copy(config = it.config.copy(immich = ImmichConfig(home.base, "im-key"), albums = listOf(AlbumConfig("al-1", "Summer"))), albums = mapOf("al-1" to listOf("p1", "p2"))) }
+        val shot = draw("immich", b)
+        assertTrue("a photo fills the screen", (0 until shot.width step 40).map { shot.getPixel(it, shot.height / 2) }.toSet().size > 2)
     }
 
     @Test fun flipClockAndLists() = draw("flip", Screen(theme = ThemeName.LIGHT, tiles = listOf(
