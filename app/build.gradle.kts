@@ -14,8 +14,8 @@ android {
         applicationId = "org.mantelboard"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.4.0"
     }
 
     // Set these in ~/.gradle/gradle.properties to sign your own releases.
@@ -81,6 +81,7 @@ dependencies {
     }
     coreLibraryDesugaring(libs.desugar)
 
+    testImplementation(libs.media3.test)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.mockwebserver)

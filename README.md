@@ -8,6 +8,16 @@ An open-source wall dashboard for Android TV, Google TV, Fire TV and Android tab
 - **Local.** The app connects straight to your cameras, Home Assistant and calendars. No server of ours is involved, because there isn't one.
 - **Native.** Kotlin and Jetpack Compose, about 2.5 MB.
 
+## Screenshots
+
+These use made-up data.
+
+| | |
+| --- | --- |
+| ![Four cameras beside the clock, weather and coming events](docs/cameras-sand.png) Cameras, Sand theme | ![A month calendar with coming events and weather](docs/calendar-light.png) Calendar, light theme |
+| ![Numbers, a gauge, a graph and news](docs/business.png) Numbers for a business | ![Layouts on the settings page](docs/settings-layouts.png) Arranging layouts from a computer |
+| ![Adding cameras from an NVR on the settings page](docs/settings-cameras.png) Adding the cameras of an NVR | |
+
 ## Install
 
 You need Android 7 or later. That includes Fire TV devices with Fire OS 6 or later. Fire TV sticks that run Vega OS are not Android and cannot run it.
@@ -46,6 +56,10 @@ There are three ways to trigger one:
 - **Home Assistant.** Any sensor that turns on, or an automation.
 
 Live video uses the camera's smaller "sub" stream. Most TV sticks can decode only one or two streams at once, so prefer still pictures for tiles.
+
+## Reolink connections
+
+Mantelboard can reach a Reolink camera or NVR in two ways: through its web access and RTSP, or with the protocol that Reolink's own apps use, on port 9000. It tries the first and then the other, separately for each camera, and remembers what worked. You can also fix one way with "Connect with" in the camera's settings. Checking for detections by polling needs the web access.
 
 ## Home Assistant
 
@@ -89,5 +103,7 @@ To work on the settings page without a TV, see `PageServer.kt`. The code is laid
 ## Licence
 
 MIT. The Barlow typeface is under the [SIL Open Font License](app/src/main/assets/web/fonts/OFL.txt). Weather data by [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.
+
+How to speak Reolink's own protocol was learned from [reolink-desktop](https://github.com/Toylerrr/reolink-desktop), [reolink_aio](https://github.com/starkillerOG/reolink_aio), [reolink-native-linux](https://github.com/TodesengelX/reolink-native-linux) and [Neolink](https://github.com/QuantumEntangledAndy/neolink).
 
 Mantelboard is an independent project written from scratch. It is not connected to QRK Board, Reolink or Home Assistant.

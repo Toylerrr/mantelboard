@@ -111,6 +111,12 @@ enum class CameraType {
 }
 
 @Serializable
+enum class Via {
+    /** Web access and RTSP first, then Reolink's own protocol. */
+    @SerialName("auto") AUTO, @SerialName("web") WEB, @SerialName("reolink") REOLINK,
+}
+
+@Serializable
 enum class Sighting(val label: String) {
     @SerialName("person") PERSON("Person"), @SerialName("vehicle") VEHICLE("Vehicle"), @SerialName("animal") ANIMAL("Animal"),
     @SerialName("package") PACKAGE("Package"), @SerialName("doorbell") DOORBELL("Doorbell"), @SerialName("motion") MOTION("Motion"),
@@ -131,6 +137,8 @@ data class CameraConfig(
     val rtsp: String = "",
     val entity: String = "",
     val insecure: Boolean = false,
+    /** How to reach a Reolink camera. */
+    val via: Via = Via.AUTO,
     val refresh: Int = 10,
     val alert: AlertConfig = AlertConfig(),
 )

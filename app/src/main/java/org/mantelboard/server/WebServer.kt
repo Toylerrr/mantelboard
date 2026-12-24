@@ -244,13 +244,14 @@ class WebServer(
                     }
                     "cameras" -> found(c.cameras.find { it.id == id }).let { cam ->
                         if (cam.type == CameraType.RTSP) {
-                            Cameras.rtspUrl(cam) ?: throw Trouble("Enter the stream address")
+                            Cameras.rtspUrls(cam).firstOrNull() ?: throw Trouble("Enter the stream address")
                             engine.cameras.videoProblem(cam)?.let { throw Trouble(it.replaceFirstChar(Char::uppercase)) }
                             "The camera answers. Save, then use “Show on board now” under Alerts to check the video"
                         } else {
                             image = engine.cameras.picture(cam)
                             val video = if (cam.type == CameraType.REOLINK) engine.cameras.videoProblem(cam) else null
-                            if (video == null) "Picture received" else "Picture received, but $video"
+                            val how = if (cam.type == CameraType.REOLINK && engine.cameras.usesOwnProtocol(cam)) " over Reolink's own protocol" else ""
+                            if (video == null) "Picture received$how" else "Picture received$how, but $video"
                         }
                     }
                     else -> throw Trouble("Nothing to test")

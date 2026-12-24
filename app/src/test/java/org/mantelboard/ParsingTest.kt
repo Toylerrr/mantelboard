@@ -66,8 +66,8 @@ class ParsingTest {
 
     @Test fun `stream addresses carry an escaped password`() {
         val cam = CameraConfig("a", type = CameraType.REOLINK, host = "192.168.1.4:80", channel = 2, username = "admin", password = "p@ss/w rd")
-        assertEquals("rtsp://admin:p%40ss%2Fw%20rd@192.168.1.4:554/h264Preview_02_sub", Cameras.rtspUrl(cam))
-        assertThrows(Trouble::class.java) { Cameras.rtspUrl(cam.copy(rtsp = "file:///etc/hosts")) }
+        assertEquals("rtsp://admin:p%40ss%2Fw%20rd@192.168.1.4:554/h264Preview_02_sub", Cameras.rtspUrls(cam).first())
+        assertThrows(Trouble::class.java) { Cameras.rtspUrls(cam.copy(rtsp = "file:///etc/hosts")) }
     }
 
     @Test fun `secrets never leave and always come back`() {

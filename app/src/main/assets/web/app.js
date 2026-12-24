@@ -53,14 +53,14 @@ const LISTS = {
   },
   cameras: {
     one: 'camera', test: 'Test picture', job: 'watch',
-    fresh: () => ({ name: '', type: 'reolink', host: '', https: false, channel: 1, username: 'admin', password: '', url: '', rtsp: '', entity: '', insecure: false, refresh: 10,
+    fresh: () => ({ name: '', type: 'reolink', host: '', https: false, channel: 1, username: 'admin', password: '', url: '', rtsp: '', entity: '', insecure: false, via: 'auto', refresh: 10,
       alert: { enabled: false, poll: false, types: ['person', 'vehicle', 'animal', 'package', 'doorbell'], entities: [], seconds: 20, sound: true } }),
     about: (c) => ({ reolink: `Reolink ${c.host}${c.channel > 1 ? `, channel ${c.channel}` : ''}`, rtsp: 'RTSP stream', snapshot: 'Picture address', homeassistant: c.entity })[c.type],
     fields: (c) => [
       { key: 'name', label: 'Name', placeholder: 'Front door' },
       { key: 'type', label: 'Kind', type: 'select', redraw: true, options: [['reolink', 'Reolink camera or NVR'], ['rtsp', 'RTSP video stream'], ['snapshot', 'Picture address'], ['homeassistant', 'Home Assistant camera']] },
       ...(c.type === 'reolink' ? [
-        { key: 'host', label: 'IP address', placeholder: '192.168.1.40', help: 'In the Reolink app, turn on HTTP or HTTPS, and RTSP, in the camera’s Server Settings under Advanced Network Settings. Most battery cameras need a Home Hub or NVR.' },
+        { key: 'host', label: 'IP address', placeholder: '192.168.1.40', help: 'Most battery cameras need a Home Hub or NVR.' },
         { key: 'channel', label: 'Channel', type: 'number', min: 1, empty: 1, help: '1 for a single camera. For an NVR, the camera’s number.' },
       ] : []),
       ...(c.type === 'snapshot' ? [{ key: 'url', label: 'Picture address', wide: true, placeholder: 'http://192.168.1.41/snapshot.jpg' }] : []),
@@ -70,7 +70,7 @@ const LISTS = {
       ...(['rtsp', 'snapshot'].includes(c.type) ? [{ key: 'rtsp', label: c.type === 'rtsp' ? 'Stream address' : 'Stream address for live video (optional)', wide: true, placeholder: 'rtsp://192.168.1.41:554/stream2', help: 'Use the smaller “sub” stream if there is one. Leave the password out: it is added for you.' }] : []),
       ...(c.type === 'reolink' ? [{ key: 'rtsp', label: 'Other stream address (optional)', wide: true, placeholder: 'Found by itself', help: 'Only needed if live video does not start.' }] : []),
       ...(c.type !== 'rtsp' ? [{ key: 'refresh', label: 'New picture every (seconds)', type: 'number', min: 1, empty: 10 }] : []),
-      ...(c.type === 'reolink' ? [{ key: 'https', label: 'Try https first', type: 'checkbox', help: 'Both http and https are tried either way.' }] : []),
+      ...(c.type === 'reolink' ? [{ key: 'via', label: 'Connect with', type: 'select', options: [['auto', 'Whatever works'], ['web', 'Web access and RTSP only'], ['reolink', 'Reolink’s own protocol only']], help: 'Reolink’s own protocol (port 9000) helps when a camera has web access or RTSP turned off, or sends a faulty stream.' }, { key: 'https', label: 'Try https first', type: 'checkbox', help: 'Both http and https are tried either way.' }] : []),
       ...(c.type === 'snapshot' ? [{ key: 'insecure', label: 'Accept self-signed certificate', type: 'checkbox' }] : []),
     ],
     extra: (c, redraw) => {

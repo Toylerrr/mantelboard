@@ -107,17 +107,24 @@ class FakeHome(private val today: LocalDate = LocalDate.now(), private val zone:
     }
 
     var nvr = true
+    /** An NVR that cannot get pictures from its cameras. */
+    var noPictures = false
+    /** An NVR that has no room for another sign-in. */
+    var full = false
+    @Volatile var signIns = 0
 
     private fun reolink(r: RecordedRequest): MockResponse {
         val cmd = r.url.queryParameter("cmd")
         val body = r.body?.utf8().orEmpty()
+        if (cmd == "Login") signIns++
+        if (cmd == "Login" && full) return text("""[{"cmd":"Login","code":1,"error":{"detail":"max session","rspCode":-5}}]""")
         if (cmd == "Login") return text(if ("\"password\":\"cam-pass\"" in body) """[{"cmd":"Login","code":0,"value":{"Token":{"leaseTime":3600,"name":"tkn"}}}]""" else """[{"cmd":"Login","code":1,"error":{"detail":"login failed","rspCode":-7}}]""")
         if (r.url.queryParameter("token") != "tkn") return text("""[{"code":1,"error":{"detail":"please login first","rspCode":-6}}]""")
         return when (cmd) {
             "GetDevInfo" -> text("""[{"cmd":"GetDevInfo","code":0,"value":{"DevInfo":{"name":"Home NVR","model":"RLN8-410","channelNum":${if (nvr) 8 else 1}}}}]""")
             "GetChannelstatus" -> if (!nvr) text("""[{"cmd":"GetChannelstatus","code":1,"error":{"detail":"not support","rspCode":-9}}]""")
                 else text("""[{"cmd":"GetChannelstatus","code":0,"value":{"count":8,"status":[{"channel":0,"name":"Driveway","online":1},{"channel":1,"name":"","online":0},{"channel":2,"name":"Shed","online":0},{"channel":3,"name":"Back door","online":1}]}}]""")
-            "Snap" -> picture(1 + (r.url.queryParameter("channel")?.toInt() ?: 0))
+            "Snap" -> if (noPictures) text("""[{"cmd":"Snap","code":1,"error":{"detail":"get config failed","rspCode":-12}}]""") else picture(1 + (r.url.queryParameter("channel")?.toInt() ?: 0))
             "GetAiState" -> text("""[{"cmd":"GetAiState","code":0,"value":{"channel":0,"people":{"alarm_state":${if (person) 1 else 0},"support":1},"vehicle":{"alarm_state":0,"support":1}}}]""")
             "GetMdState" -> text("""[{"cmd":"GetMdState","code":0,"value":{"state":0}}]""")
             else -> text("""[{"code":1}]""")
