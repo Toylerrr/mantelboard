@@ -1,0 +1,99 @@
+{
+  "everything": {
+    "label": "Everything",
+    "landscape": [
+      {"type":"clock","x":0,"y":0,"w":7,"h":5},
+      {"type":"weather","x":0,"y":5,"w":7,"h":7},
+      {"type":"agenda","x":0,"y":12,"w":7,"h":12},
+      {"type":"month","x":7,"y":0,"w":11,"h":17},
+      {"type":"news","x":7,"y":17,"w":11,"h":7},
+      {"type":"camera","x":18,"y":0,"w":6,"h":7},
+      {"type":"entities","x":18,"y":7,"w":6,"h":6},
+      {"type":"devices","x":18,"y":13,"w":6,"h":6},
+      {"type":"countdown","x":18,"y":19,"w":6,"h":5}
+    ],
+    "portrait": [
+      {"type":"clock","x":0,"y":0,"w":12,"h":3},
+      {"type":"weather","x":12,"y":0,"w":12,"h":4},
+      {"type":"agenda","x":0,"y":3,"w":12,"h":6},
+      {"type":"camera","x":12,"y":4,"w":12,"h":5},
+      {"type":"month","x":0,"y":9,"w":24,"h":8},
+      {"type":"news","x":0,"y":17,"w":12,"h":4},
+      {"type":"entities","x":12,"y":17,"w":12,"h":4},
+      {"type":"countdown","x":0,"y":21,"w":12,"h":3},
+      {"type":"devices","x":12,"y":21,"w":12,"h":3}
+    ]
+  },
+  "photo": {
+    "label": "Photo clock",
+    "landscape": [
+      {"type":"photos","x":0,"y":0,"w":24,"h":24},
+      {"type":"clock","x":1,"y":17,"w":10,"h":6,"opts":{"clear":true}},
+      {"type":"weather","x":17,"y":17,"w":6,"h":6,"opts":{"clear":true}}
+    ],
+    "portrait": [
+      {"type":"photos","x":0,"y":0,"w":24,"h":24},
+      {"type":"clock","x":2,"y":18,"w":20,"h":4,"opts":{"clear":true}}
+    ]
+  },
+  "calendar": {
+    "label": "Calendar",
+    "landscape": [
+      {"type":"month","x":0,"y":0,"w":17,"h":24},
+      {"type":"clock","x":17,"y":0,"w":7,"h":5},
+      {"type":"agenda","x":17,"y":5,"w":7,"h":13},
+      {"type":"weather","x":17,"y":18,"w":7,"h":6}
+    ],
+    "portrait": [
+      {"type":"clock","x":0,"y":0,"w":12,"h":4},
+      {"type":"weather","x":12,"y":0,"w":12,"h":4},
+      {"type":"month","x":0,"y":4,"w":24,"h":12},
+      {"type":"agenda","x":0,"y":16,"w":24,"h":8}
+    ]
+  },
+  "cameras": {
+    "label": "Cameras",
+    "landscape": [
+      {"type":"camera","x":0,"y":0,"w":9,"h":12,"opts":{"slot":0}},
+      {"type":"camera","x":9,"y":0,"w":9,"h":12,"opts":{"slot":1}},
+      {"type":"camera","x":0,"y":12,"w":9,"h":12,"opts":{"slot":2}},
+      {"type":"camera","x":9,"y":12,"w":9,"h":12,"opts":{"slot":3}},
+      {"type":"clock","x":18,"y":0,"w":6,"h":5},
+      {"type":"weather","x":18,"y":5,"w":6,"h":7},
+      {"type":"agenda","x":18,"y":12,"w":6,"h":12}
+    ],
+    "portrait": [
+      {"type":"clock","x":0,"y":0,"w":12,"h":3},
+      {"type":"weather","x":12,"y":0,"w":12,"h":3},
+      {"type":"camera","x":0,"y":3,"w":24,"h":7,"opts":{"slot":0}},
+      {"type":"camera","x":0,"y":10,"w":24,"h":7,"opts":{"slot":1}},
+      {"type":"agenda","x":0,"y":17,"w":24,"h":7}
+    ]
+  },
+  "business": {
+    "label": "Business",
+    "landscape": [
+      {"type":"logo","x":0,"y":0,"w":6,"h":4},
+      {"type":"clock","x":18,"y":0,"w":6,"h":4},
+      {"type":"message","x":6,"y":0,"w":12,"h":4},
+      {"type":"metric","x":0,"y":4,"w":6,"h":6,"opts":{"slot":0}},
+      {"type":"metric","x":6,"y":4,"w":6,"h":6,"opts":{"slot":1}},
+      {"type":"gauge","x":12,"y":4,"w":6,"h":6,"opts":{"slot":2}},
+      {"type":"weather","x":18,"y":4,"w":6,"h":6},
+      {"type":"graph","x":0,"y":10,"w":12,"h":14,"opts":{"slot":0}},
+      {"type":"agenda","x":12,"y":10,"w":6,"h":14},
+      {"type":"devices","x":18,"y":10,"w":6,"h":7},
+      {"type":"news","x":18,"y":17,"w":6,"h":7}
+    ],
+    "portrait": [
+      {"type":"logo","x":0,"y":0,"w":12,"h":3},
+      {"type":"clock","x":12,"y":0,"w":12,"h":3},
+      {"type":"metric","x":0,"y":3,"w":12,"h":4,"opts":{"slot":0}},
+      {"type":"metric","x":12,"y":3,"w":12,"h":4,"opts":{"slot":1}},
+      {"type":"graph","x":0,"y":7,"w":24,"h":7,"opts":{"slot":0}},
+      {"type":"gauge","x":0,"y":14,"w":12,"h":5,"opts":{"slot":2}},
+      {"type":"devices","x":12,"y":14,"w":12,"h":5},
+      {"type":"agenda","x":0,"y":19,"w":24,"h":5}
+    ]
+  }
+}

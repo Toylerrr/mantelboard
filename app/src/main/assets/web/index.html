@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mantelboard settings</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath fill=%27%23bf4326%27 d=%27M2 4h5v7H2zM8 2h3v9H8zM12 7h2v4h-2zM1 12h14v2H1z%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<main id="signin" hidden>
+  <form>
+    <h1>Mantelboard</h1>
+    <label for="code">Type the 6-digit code shown on the board</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+    <button class="primary">Connect</button>
+    <p class="result" role="alert"></p>
+    <p class="help">No code on the screen? Press OK on the remote, or tap the board.</p>
+  </form>
+</main>
+<div id="app" hidden>
+  <nav aria-label="Settings"><strong>Mantelboard</strong><ul></ul></nav>
+  <main id="page" tabindex="-1"></main>
+  <footer id="savebar" hidden>
+    <span role="status">You have changes that are not saved.</span>
+    <button id="undo">Undo all</button>
+    <button id="save" class="primary">Save to board</button>
+  </footer>
+</div>
+</body>
+</html>
